@@ -3,66 +3,117 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#102c3a">
+  <meta name="theme-color" content="#092f35">
   <title>Aadukalam Sports Arena</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <!-- AI-assisted page layout follows the Task 3 required IDs and flows. -->
+  <!-- AI-assisted page structure keeps authentication, dashboard, and booking as separate views. -->
   <header class="site-header">
     <a class="brand" href="/" aria-label="Aadukalam Sports Arena home">
       <span class="brand-mark" aria-hidden="true">A</span>
       <span><strong>Aadukalam</strong><small>SPORTS ARENA · SALEM</small></span>
     </a>
+    <nav id="dashboard-nav" class="primary-nav" aria-label="Dashboard navigation" hidden>
+      <button class="nav-link active" type="button" data-nav-view="dashboard">Home</button>
+      <button class="nav-link" type="button" data-nav-view="courts">Courts</button>
+      <button class="nav-link" type="button" data-nav-view="bookings">My Bookings</button>
+      <button id="logout-btn" class="nav-link logout-link" type="button">Logout</button>
+    </nav>
     <div class="account-bar">
       <p id="user-info" hidden></p>
-      <button id="logout-btn" class="button button-quiet" type="button" hidden>Log out</button>
     </div>
   </header>
 
-  <main class="page-shell">
-    <section class="intro" aria-labelledby="page-title">
-      <p class="eyebrow">BOOK YOUR GAME</p>
-      <h1 id="page-title">Make time for play.</h1>
-      <p>Choose a court, find an open hour and get your game on.</p>
+  <p id="message" class="message" role="status" aria-live="polite"></p>
+
+  <main id="auth-view" class="page-shell auth-page">
+    <section class="intro auth-hero" aria-labelledby="auth-title">
+      <div class="hero-copy">
+        <p class="eyebrow">YOUR CITY. YOUR GAME.</p>
+        <h1 id="auth-title">Play. Book. Enjoy.</h1>
+        <p>Great games start with a great court. Find your next match at Aadukalam.</p>
+      </div>
+      <div class="hero-card" aria-label="Arena hours">
+        <span class="hero-card-label">THE ARENA IS OPEN</span>
+        <strong>6 AM <span>—</span> 10 PM</strong>
+        <span class="hero-card-caption">EVERY DAY IN SALEM</span>
+        <span class="hero-card-divider"></span>
+        <span class="hero-card-count"><b>01</b> READY FOR YOUR NEXT GAME</span>
+      </div>
     </section>
 
-    <p id="message" class="message" role="status" aria-live="polite"></p>
-
-    <section class="auth-grid" aria-label="Account access">
+    <section id="auth-area" class="auth-grid" aria-label="Login and create an account">
       <form id="login-form" class="panel auth-panel">
-        <div class="panel-heading"><span class="step-number">01</span><h2>Welcome back</h2></div>
+        <div class="panel-heading"><span class="auth-icon" aria-hidden="true">↗</span><div><p class="eyebrow">WELCOME BACK</p><h2>Log in</h2></div></div>
+        <p class="auth-intro">Pick up where your next game begins.</p>
         <label for="login-email">Email</label>
-        <input id="login-email" name="email" type="email" autocomplete="username" required>
+        <input id="login-email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required>
         <label for="login-password">Password</label>
-        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
-        <button class="button button-dark" type="submit">Log in</button>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+        <button class="button button-dark" type="submit">Login <span aria-hidden="true">→</span></button>
       </form>
 
-      <form id="register-form" class="panel auth-panel">
-        <div class="panel-heading"><span class="step-number">02</span><h2>New to Aadukalam?</h2></div>
+      <form id="register-form" class="panel auth-panel register-panel">
+        <div class="panel-heading"><span class="auth-icon" aria-hidden="true">＋</span><div><p class="eyebrow">NEW TO AADUKALAM?</p><h2>Create Account</h2></div></div>
+        <p class="auth-intro">Join the game in a few quick steps.</p>
         <label for="reg-name">Name</label>
-        <input id="reg-name" name="name" type="text" minlength="2" maxlength="60" autocomplete="name" required>
+        <input id="reg-name" name="name" type="text" minlength="2" maxlength="60" autocomplete="name" placeholder="Your name" required>
         <label for="reg-email">Email</label>
-        <input id="reg-email" name="email" type="email" autocomplete="email" required>
+        <input id="reg-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
         <label for="reg-password">Password</label>
-        <input id="reg-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
-        <button class="button button-outline" type="submit">Create account</button>
+        <input id="reg-password" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" required>
+        <button class="button button-outline" type="submit">Create account <span aria-hidden="true">→</span></button>
       </form>
     </section>
+    <footer class="page-footer"><span>ADU · SALEM</span><span>PLAY WELL. PLAY TOGETHER.</span></footer>
+  </main>
 
-    <section class="panel booking-panel" aria-labelledby="booking-title">
+  <main id="dashboard-view" class="page-shell dashboard-page" hidden>
+    <section class="dashboard-hero">
+      <div><p class="eyebrow">MAKE YOUR NEXT MOVE</p><h1 id="page-title">Welcome back!</h1><p id="dashboard-subtitle">Book your next game with ease.</p></div>
+      <div class="dashboard-stat"><span>ACTIVE COURTS</span><strong>05</strong></div>
+    </section>
+
+    <section id="courts-preview" class="panel preview-panel" aria-labelledby="preview-title">
       <div class="panel-heading section-heading">
-        <div><p class="eyebrow">YOUR NEXT MATCH</p><h2 id="booking-title">Find a time</h2></div>
+        <div><p class="eyebrow">FIND YOUR GAME</p><h2 id="preview-title">Our Courts</h2></div>
+        <span class="section-note">Choose a court to check times and book</span>
+      </div>
+      <ul id="court-preview-list" class="court-preview-list" aria-live="polite">
+        <li class="empty-state">Loading courts…</li>
+      </ul>
+    </section>
+
+    <section class="booking-summary panel" aria-labelledby="booking-summary-title">
+      <span class="summary-icon" aria-hidden="true">▤</span>
+      <div><p class="eyebrow">YOUR PLANS</p><h2 id="booking-summary-title">My Bookings</h2></div>
+      <span class="booking-count"><strong id="booking-count">0</strong><span>bookings</span></span>
+    </section>
+
+    <section class="panel bookings-panel" aria-labelledby="my-bookings-title">
+      <div class="panel-heading section-heading">
+        <div><p class="eyebrow">UPCOMING & PAST</p><h2 id="my-bookings-title">Your bookings</h2></div>
+      </div>
+      <ul id="my-bookings" class="booking-list" aria-live="polite">
+        <li class="empty-state">Your bookings will appear here.</li>
+      </ul>
+    </section>
+    <footer class="page-footer"><span>ADU · SALEM</span><span>PLAY WELL. PLAY TOGETHER.</span></footer>
+  </main>
+
+  <main id="booking-view" class="page-shell booking-page" hidden>
+    <button id="back-to-dashboard" class="back-link" type="button"><span aria-hidden="true">←</span> Back to courts</button>
+    <section id="booking-panel" class="panel booking-panel" aria-labelledby="booking-title">
+      <div class="panel-heading section-heading">
+        <div><p class="eyebrow">RESERVE YOUR SLOT</p><h1 id="booking-title">Find a time</h1></div>
         <span class="open-indicator"><span aria-hidden="true"></span> OPEN 6 AM – 10 PM</span>
       </div>
 
       <div class="booking-controls">
         <div class="field-group">
           <label for="court-select">Choose a court</label>
-          <select id="court-select" name="court" required>
-            <option value="">Loading courts…</option>
-          </select>
+          <select id="court-select" name="court" required><option value="">Loading courts…</option></select>
         </div>
         <div class="field-group">
           <label for="date-input">Date</label>
@@ -71,35 +122,22 @@
         <div class="field-group field-hours">
           <label for="hours-select">Duration</label>
           <select id="hours-select" name="hours">
-            <option value="1">1 hour</option>
-            <option value="2">2 hours</option>
-            <option value="3">3 hours</option>
+            <option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option>
           </select>
         </div>
       </div>
 
       <div class="slots-heading">
-        <h3>Pick a start time</h3>
+        <h2>Available Time Slots</h2>
         <p><span class="legend-dot legend-open"></span> Available <span class="legend-dot legend-full"></span> Booked</p>
       </div>
       <div id="slots" class="slots-grid" aria-live="polite" aria-label="Available hourly slots"></div>
 
       <div class="booking-footer">
-        <p id="quote" class="quote-text">Choose a slot to see its base-rate estimate. The server calculates the final booking amount.</p>
-        <button id="book-btn" class="button button-accent" type="button" disabled>Book this time <span aria-hidden="true">→</span></button>
+        <div class="quote-card"><p class="eyebrow">SERVER PRICE ESTIMATE</p><p id="quote" class="quote-text">Select an available time to see your quote.</p></div>
+        <button id="book-btn" class="button button-accent" type="button" disabled>Book This Time <span aria-hidden="true">→</span></button>
       </div>
     </section>
-
-    <section class="panel bookings-panel" aria-labelledby="my-bookings-title">
-      <div class="panel-heading section-heading">
-        <div><p class="eyebrow">YOUR PLANS</p><h2 id="my-bookings-title">My bookings</h2></div>
-      </div>
-      <ul id="my-bookings" class="booking-list" aria-live="polite">
-        <li class="empty-state">Log in to see your bookings.</li>
-      </ul>
-    </section>
-
-    <footer class="site-footer"><span>ADU · SALEM</span><span>PLAY WELL. PLAY TOGETHER.</span></footer>
   </main>
 
   <script src="/static/quote.js"></script>

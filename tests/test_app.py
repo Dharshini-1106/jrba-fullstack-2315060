@@ -329,6 +329,40 @@ def test_home_and_static_files_include_required_dom_and_script_order(client):
     assert client.get("/static/quote.js").status_code == 200
 
 
+def test_logged_out_landing_shows_only_auth_view_until_signed_in(client):
+    markup = client.get("/").get_data(as_text=True)
+    assert 'id="auth-area" class="auth-grid"' in markup
+    assert 'id="auth-view" class="page-shell auth-page"' in markup
+    assert "Play. Book. Enjoy." in markup
+    assert 'id="dashboard-view" class="page-shell dashboard-page" hidden' in markup
+    assert 'id="booking-view" class="page-shell booking-page" hidden' in markup
+    dashboard_nav_start = markup.index('<nav id="dashboard-nav"')
+    dashboard_nav_end = markup.index("</nav>", dashboard_nav_start)
+    assert 'data-nav-view="dashboard"' in markup[dashboard_nav_start:dashboard_nav_end]
+    assert 'data-nav-view="courts"' in markup[dashboard_nav_start:dashboard_nav_end]
+    assert 'data-nav-view="bookings"' in markup[dashboard_nav_start:dashboard_nav_end]
+    assert 'id="logout-btn"' in markup[dashboard_nav_start:dashboard_nav_end]
+    assert 'id="courts-preview"' in markup
+    assert 'id="court-preview-list"' in markup
+    auth_start = markup.index('<main id="auth-view"')
+    dashboard_start = markup.index('<main id="dashboard-view"')
+    booking_start = markup.index('<main id="booking-view"')
+    assert markup.index('id="login-form"') in range(auth_start, dashboard_start)
+    assert markup.index('id="register-form"') in range(auth_start, dashboard_start)
+    assert markup.index('id="court-preview-list"') in range(dashboard_start, booking_start)
+    assert markup.index('id="my-bookings"') in range(dashboard_start, booking_start)
+    assert markup.index('id="court-select"') > booking_start
+    assert markup.index('id="date-input"') > booking_start
+    assert markup.index('id="hours-select"') > booking_start
+    assert markup.index('id="slots"') > booking_start
+    assert markup.index('id="quote"') > booking_start
+    assert markup.index('id="book-btn"') > booking_start
+    assert client.post(
+        "/api/bookings",
+        json={"court_id": 1, "date": "2026-12-16", "start_hour": 10, "hours": 1},
+    ).status_code == 401
+
+
 def test_production_requires_private_secret_and_secure_cookie(tmp_path):
     environment = os.environ.copy()
     environment["APP_ENV"] = "production"
