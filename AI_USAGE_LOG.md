@@ -1,12 +1,18 @@
-# AI Usage Log
+# AI Usage Log (local draft)
 
-This working log records AI assistance used in the project. Prompt records are
-condensed rather than verbatim; enter the original prompts in the assessment's
-required Google Sheet.
+The prompt column below contains verbatim excerpts from the user's longer phase instructions, not reconstructed prompts. The original full requests remain in the chat history; copy each full prompt into the assessment Google Sheet as required. Verification records describe checks actually run in this repository.
 
-| Task | AI tool | Prompt record | AI contribution | How checked | Correct? |
+| # | Task | Prompt excerpt (verbatim) | AI assistance | How checked | Result |
 | --- | --- | --- | --- | --- | --- |
-| 1 | ChatGPT | Asked for Phase 1 only: implement the assessment schema, seed data, Q1–Q5, hashed seed passwords, public API, verification and commit; stop before Phase 2. | Drafted the schema, seed statements, SQL queries, Flask endpoints and tests. | Ran pytest, compared Q1–Q5 with expected rows, and checked API responses and slot availability. | Yes, after test-driven corrections |
-| 2 | ChatGPT | Asked to reread the PDF and implement Task 2 only: registration/login/logout/me, signed sessions, access decorators, booking APIs, validation, ownership, conflict checks, server-side prices and tests; commit and push. | Added auth and booking routes, validation and ownership checks, pricing integration and tests. | Reread Task 2 and pricing instructions; ran the full pytest suite, including Phase 1 tests. | Yes, after reviewing response shapes and rerunning tests |
-| 3 | ChatGPT | Asked to read the PDF and implement Task 3 only in HTML, CSS and vanilla JavaScript, with required IDs, auth and booking flows, responsive layout, error handling, environment settings and no Phase 4 work. | Added the Flask home route, responsive UI, safe DOM rendering, API interactions and production settings. | Reread Task 3; checked DOM IDs and script order with Flask's test client; ran JavaScript syntax checks and pytest. | Yes, after correcting message refresh behavior |
-| 4 | ChatGPT | Asked to preserve the starter pricing files, implement the quote API, fix the six specified bugs with failing tests and individual commits, add Node tests, BUGS.md and GitHub Actions, and stop before Task 5. | Added and verified the quote API; each pricing bug has its own targeted test and fix commit. | Reread Task 4; each targeted test failed before its fix and passed after; the final local run passed 40 pytest and 4 Node tests. GitHub Actions run 49595242273 passed. | Yes, after test and Actions verification |
+| 1 | Task 1 – Database and public API | “PHASE 1 – DATABASE AND PUBLIC API” / “Implement: Three tables: users, courts and bookings.” | Helped implement the SQLite schema, sample data, SQL queries, database initialization, and public endpoints. | Compared Q1–Q5 and sample rows with the PDF; exercised the APIs and ran the phase test suite. | Correct after verification. |
+| 2 | Task 2 – Authentication and booking | “Read the assessment PDF again and implement Task 2 only.” | Helped implement registration, login, signed sessions, booking APIs, ownership checks, and server-side pricing. | Ran pytest, including login failures, duplicate registration, 401/403/409 behavior, cancellation ownership, and Phase 1 coverage. | Correct after test-driven corrections. |
+| 3 | Task 3 – Frontend | “Read the assessment PDF and implement Task 3 only.” | Helped build the HTML/CSS/vanilla JavaScript booking page and connect it to the API. | Checked the required DOM IDs and script order with Flask tests; reviewed safe DOM rendering and ran pytest. | Correct after correcting message refresh behavior. |
+| 4 | Task 4 – Quote contract | “Implement GET `/api/quote` exactly as specified in the assessment PDF.” | Helped connect the quote UI and endpoint using `start_hour` and server-side amounts. | Added endpoint and Node tests; tested validation, response fields, assessment price examples, and UI helper fields. | Correct after the tests caught the URL and summary field mismatches. |
+| 5 | Task 4 – Pricing bugs | “For every bug: 1. Identify the root cause. 2. Write a failing test that reproduces it. 3. Run the test and confirm it fails for the expected reason. 4. Fix only that bug.” | Helped diagnose T1–T6 and make isolated test-first fixes. | Ran one targeted regression test before and after each fix; ran the full suite after each change. | Correct after six separate fix commits. |
+| 6 | Task 4 – Integration and CI | “Add at least 12 meaningful pytest tests. Add at least 4 Node tests using the built-in `node:test` module. Add the customer journey integration tests in `tests/test_flow.py`.” | Helped retain the customer journey coverage, document the fixes, and configure GitHub Actions. | Locally verified 40 pytest and 4 Node tests; checked the Actions run for the workflow commit. | Correct; the recorded Actions run completed green. |
+
+## Reflection
+
+1. AI helped most with drafting the API and test cases across the browser/server boundary.
+2. A quote URL parameter mismatch and a total-field mismatch produced validation failure and `₹NaN`; targeted tests caught both before finalizing the fixes.
+3. Next time I will preserve the exact full prompts in the AI log as I work and verify each generated change immediately in the relevant test or browser flow.
