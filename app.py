@@ -7,15 +7,21 @@ from datetime import date
 from functools import wraps
 from pathlib import Path
 
-from flask import Flask, g, jsonify, request, session
+from flask import Flask, g, jsonify, request, send_from_directory, session
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import pricing
 
 BASE_DIR = Path(__file__).resolve().parent
-DATABASE_PATH = os.environ.get("DATABASE_PATH", str(BASE_DIR / "arena.db"))
+# AI-assisted environment configuration follows the JRBA production security rules.
 APP_ENV = os.environ.get("APP_ENV", "development")
+DEFAULT_SECRET_KEY = "dev-only-secret"
+SECRET_KEY = os.environ.get("SECRET_KEY", DEFAULT_SECRET_KEY)
+DATABASE_PATH = os.environ.get("DATABASE_PATH", "arena.db")
+if APP_ENV == "production" and (not SECRET_KEY or SECRET_KEY == DEFAULT_SECRET_KEY):
+    raise RuntimeError("SECRET_KEY must be set in production")
+
 SEED_PASSWORDS = {
     "nandhini@aadukalam.in": "Staff@2026",
     "arun@example.com": "Arun@2026",
@@ -25,9 +31,10 @@ SEED_PASSWORDS = {
 
 app = Flask(__name__)
 app.json.sort_keys = False
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "local-development-key")
+app.config["SECRET_KEY"] = SECRET_KEY
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = APP_ENV == "production"
 app.config["DATABASE_PATH"] = DATABASE_PATH
 
 
@@ -75,6 +82,11 @@ def valid_iso_date(value):
         return date.fromisoformat(value).isoformat() == value
     except (TypeError, ValueError):
         return False
+
+
+@app.get("/")
+def index():
+    return send_from_directory(BASE_DIR / "static", "index.html")
 
 
 @app.errorhandler(404)

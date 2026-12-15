@@ -1,4 +1,7 @@
+import os
 import sqlite3
+import subprocess
+import sys
 
 import pytest
 
@@ -302,3 +305,70 @@ def test_admin_bookings_reject_invalid_date(client):
     assert response.status_code == 400
     assert response.get_json()["error"] == "Validation failed"
     assert "date" in response.get_json()["details"]
+
+
+# AI-assisted smoke checks for the Task 3 static page and production configuration.
+def test_home_and_static_files_include_required_dom_and_script_order(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    markup = page.get_data(as_text=True)
+    required_ids = {
+        "login-form", "login-email", "login-password", "register-form", "reg-name",
+        "reg-email", "reg-password", "court-select", "date-input", "hours-select",
+        "user-info", "logout-btn", "slots", "message", "quote", "my-bookings", "book-btn",
+    }
+    assert all(f'id="{element_id}"' in markup for element_id in required_ids)
+    assert markup.index("/static/quote.js") < markup.index("/static/app.js")
+
+    scripts = client.get("/static/app.js").get_data(as_text=True)
+    styles = client.get("/static/style.css").get_data(as_text=True)
+    assert "innerHTML" not in scripts
+    assert "createElement" in scripts and "textContent" in scripts
+    assert "max-width: 640px" in styles
+    assert client.get("/static/quote.js").status_code == 200
+
+
+def test_production_requires_private_secret_and_secure_cookie(tmp_path):
+    environment = os.environ.copy()
+    environment["APP_ENV"] = "production"
+    environment["DATABASE_PATH"] = str(tmp_path / "production.db")
+    environment.pop("SECRET_KEY", None)
+
+    missing_secret = subprocess.run(
+        [sys.executable, "-c", "import app"],
+        cwd=arena.BASE_DIR,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing_secret.returncode != 0
+    assert "SECRET_KEY must be set in production" in missing_secret.stderr
+
+    environment["SECRET_KEY"] = "dev-only-secret"
+    default_secret = subprocess.run(
+        [sys.executable, "-c", "import app"],
+        cwd=arena.BASE_DIR,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert default_secret.returncode != 0
+    assert "SECRET_KEY must be set in production" in default_secret.stderr
+
+    environment["SECRET_KEY"] = "test-production-secret-which-is-not-the-default"
+    configured = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import app; print(app.app.config['SESSION_COOKIE_SECURE'])",
+        ],
+        cwd=arena.BASE_DIR,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert configured.returncode == 0, configured.stderr
+    assert configured.stdout.strip() == "True"
