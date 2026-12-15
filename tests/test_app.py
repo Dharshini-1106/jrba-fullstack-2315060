@@ -372,3 +372,67 @@ def test_production_requires_private_secret_and_secure_cookie(tmp_path):
     )
     assert configured.returncode == 0, configured.stderr
     assert configured.stdout.strip() == "True"
+
+
+# AI-assisted quote API regression cases; quoted prices always come from SQLite and pricing.py.
+def test_quote_api_returns_the_contract_fields_without_login(client):
+    response = client.get(
+        "/api/quote?court_id=4&date=2026-12-14&start_hour=7&hours=1"
+    )
+    assert response.status_code == 200
+    quote = response.get_json()
+    assert list(quote) == [
+        "court_id", "date", "start_hour", "hours", "lines", "subtotal", "gst", "total"
+    ]
+    assert quote == {
+        "court_id": 4,
+        "date": "2026-12-14",
+        "start_hour": 7,
+        "hours": 1,
+        "lines": [{"hour": 7, "rate": 400}],
+        "subtotal": 400,
+        "gst": 72,
+        "total": 472,
+    }
+
+
+def test_quote_api_uses_database_price_not_a_query_price(client):
+    response = client.get(
+        "/api/quote?court_id=1&date=2026-12-14&start_hour=7&hours=1&price_per_hour=1"
+    )
+    assert response.status_code == 200
+    assert response.get_json()["subtotal"] == 1200
+    assert response.get_json()["total"] == 1416
+
+
+def test_quote_api_requires_start_hour_contract_name(client):
+    response = client.get("/api/quote?court_id=1&date=2026-12-14&start=7&hours=1")
+    assert response.status_code == 400
+    assert "start_hour" in response.get_json()["details"]
+
+
+@pytest.mark.parametrize(
+    ("query", "fields"),
+    [
+        ("", {"court_id", "date", "start_hour", "hours"}),
+        ("court_id=x&date=2026-12-14&start_hour=7&hours=1", {"court_id"}),
+        ("court_id=1&date=2026-02-30&start_hour=7&hours=1", {"date"}),
+        ("court_id=1&date=2026-12-14&start_hour=7.5&hours=1", {"start_hour"}),
+        ("court_id=1&date=2026-12-14&start_hour=20&hours=3", {"slot"}),
+    ],
+)
+def test_quote_api_validates_query_values(client, query, fields):
+    response = client.get(f"/api/quote?{query}")
+    assert response.status_code == 400
+    body = response.get_json()
+    assert body["error"] == "Validation failed"
+    assert fields.issubset(body["details"])
+
+
+def test_quote_api_returns_404_for_missing_or_inactive_court(client):
+    for court_id in (99, 6):
+        response = client.get(
+            f"/api/quote?court_id={court_id}&date=2026-12-14&start_hour=7&hours=1"
+        )
+        assert response.status_code == 404
+        assert response.get_json() == {"error": "Court not found"}

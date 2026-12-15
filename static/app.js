@@ -25,6 +25,7 @@
   let courts = [];
   let currentUser = null;
   let selectedHour = null;
+  let quoteRequestNumber = 0;
 
   class ApiError extends Error {
     constructor(message, status) {
@@ -108,15 +109,32 @@
     elements.bookButton.disabled = selectedHour === null || !selectedCourt();
   }
 
-  function updateQuote() {
+  async function updateQuote() {
+    const thisQuoteRequest = ++quoteRequestNumber;
     const court = selectedCourt();
     if (selectedHour === null || !court) {
-      elements.quote.textContent = "Choose a slot to see its base-rate estimate. The server calculates the final booking amount.";
+      elements.quote.textContent = "Choose a slot to see the server's price quote.";
       return;
     }
+
     const hours = Number(elements.hoursSelect.value);
-    const estimate = court.price_per_hour * hours;
-    elements.quote.textContent = `Base estimate for ${hours} ${hours === 1 ? "hour" : "hours"}: ${formatRupees(court.price_per_hour)} × ${hours} = ${formatRupees(estimate)}. Final total is calculated by the server.`;
+    elements.quote.textContent = "Loading quote…";
+    try {
+      const quote = await requestJSON(
+        buildQuoteUrl(court.id, elements.dateInput.value, selectedHour, hours),
+      );
+      if (thisQuoteRequest !== quoteRequestNumber) {
+        return;
+      }
+      elements.quote.textContent = quoteSummary(quote);
+      showMessage("");
+    } catch (error) {
+      if (thisQuoteRequest !== quoteRequestNumber) {
+        return;
+      }
+      elements.quote.textContent = "Quote unavailable.";
+      showMessage(error.message, "error");
+    }
   }
 
   async function loadCourts() {
@@ -191,7 +209,7 @@
             });
             button.classList.add("selected");
             button.setAttribute("aria-pressed", "true");
-            updateQuote();
+            void updateQuote();
             updateBookButton();
           });
         }

@@ -176,6 +176,60 @@ def court_slots(court_id):
     return jsonify(court_id=court_id, date=play_date, slots=slots)
 
 
+# AI-assisted public price quotes follow the same validation and server pricing rules as bookings.
+@app.get("/api/quote")
+def quote_api():
+    details = {}
+    parsed = {}
+    for field, minimum, maximum in (
+        ("court_id", 1, None),
+        ("start_hour", 6, 21),
+        ("hours", 1, 3),
+    ):
+        raw_value = request.args.get(field)
+        if raw_value is None or not re.fullmatch(r"[0-9]+", raw_value):
+            details[field] = "Must be a whole number"
+            continue
+        value = int(raw_value)
+        parsed[field] = value
+        if value < minimum or (maximum is not None and value > maximum):
+            details[field] = "Value is outside the allowed range"
+
+    play_date = request.args.get("date")
+    if not valid_iso_date(play_date):
+        details["date"] = "Enter a real date in YYYY-MM-DD format"
+
+    start_hour = parsed.get("start_hour")
+    hours = parsed.get("hours")
+    if start_hour is not None and hours is not None:
+        slot_error = pricing.check_slot(start_hour, hours)
+        if slot_error:
+            details["slot"] = slot_error
+
+    if details:
+        return validation_error(details)
+
+    court_id = parsed["court_id"]
+    court = get_db().execute(
+        "SELECT id, price_per_hour FROM courts WHERE id = ? AND is_active = 1",
+        (court_id,),
+    ).fetchone()
+    if court is None:
+        return jsonify(error="Court not found"), 404
+
+    price = pricing.quote(court["price_per_hour"], play_date, start_hour, hours)
+    return jsonify(
+        court_id=court_id,
+        date=play_date,
+        start_hour=start_hour,
+        hours=hours,
+        lines=price["lines"],
+        subtotal=price["subtotal"],
+        gst=price["gst"],
+        total=price["total"],
+    )
+
+
 # AI-assisted authentication helpers; the signed Flask session stores only user_id.
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
