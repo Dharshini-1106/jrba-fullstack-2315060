@@ -154,3 +154,151 @@ def test_queries_q1_to_q5_match_assessment_results(tmp_path):
     assert [(r["id"], r["start_hour"], r["hours"]) for r in results["Q5"]] == [
         (1, 18, 2), (3, 20, 1)
     ]
+
+
+# AI-assisted authentication and booking API tests based on the Task 2 contract.
+def test_register_validates_inputs_and_sets_customer_session(client, monkeypatch):
+    with client.session_transaction() as session:
+        session["other_key"] = "must be cleared"
+    invalid = client.post(
+        "/api/auth/register",
+        json={"name": "K", "email": "bad", "password": "short"},
+    )
+    assert invalid.status_code == 400
+    assert set(invalid.get_json()["details"]) == {"name", "email", "password"}
+
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "New Customer",
+            "email": "New.Customer@Example.com",
+            "password": "StrongPass1",
+            "role": "staff",
+        },
+    )
+    assert response.status_code == 201
+    user = response.get_json()["user"]
+    assert user["email"] == "new.customer@example.com"
+    assert user["role"] == "customer"
+    assert "password_hash" not in user
+    cookie = response.headers["Set-Cookie"]
+    assert "HttpOnly" in cookie and "SameSite=Lax" in cookie
+    with client.session_transaction() as session:
+        assert dict(session) == {"user_id": user["id"]}
+
+    with sqlite3.connect(arena.app.config["DATABASE_PATH"]) as connection:
+        saved_hash = connection.execute(
+            "SELECT password_hash FROM users WHERE id = ?", (user["id"],)
+        ).fetchone()[0]
+    from werkzeug.security import check_password_hash
+    assert check_password_hash(saved_hash, "StrongPass1")
+
+
+def test_duplicate_registration_and_non_json_body(client):
+    payload = {"name": "Arun Kumar", "email": "ARUN@example.com", "password": "StrongPass1"}
+    response = client.post("/api/auth/register", json=payload)
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Email already registered"}
+
+    non_json = client.post("/api/auth/register", data="{}", content_type="text/plain")
+    assert non_json.status_code == 400
+    assert non_json.get_json() == {"error": "Request body must be JSON"}
+
+
+def test_login_success_and_same_failure_for_unknown_email_or_wrong_password(client):
+    success = client.post(
+        "/api/auth/login", json={"email": "ARUN@example.com", "password": "Arun@2026"}
+    )
+    assert success.status_code == 200
+    assert success.get_json()["user"]["email"] == "arun@example.com"
+    wrong_password = client.post(
+        "/api/auth/login", json={"email": "arun@example.com", "password": "wrong"}
+    )
+    unknown_email = client.post(
+        "/api/auth/login", json={"email": "nobody@example.com", "password": "wrong"}
+    )
+    assert wrong_password.status_code == unknown_email.status_code == 401
+    assert wrong_password.get_json() == unknown_email.get_json() == {
+        "error": "Invalid email or password"
+    }
+
+
+def test_private_and_staff_endpoints_require_the_right_role(client):
+    assert client.get("/api/auth/me").get_json() == {"error": "Login required"}
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/bookings/mine").status_code == 401
+    assert client.post("/api/bookings").status_code == 401
+    assert client.post("/api/bookings/1/cancel").status_code == 401
+    assert client.get("/api/admin/bookings?date=2026-12-12").status_code == 401
+
+    client.post("/api/auth/login", json={"email": "arun@example.com", "password": "Arun@2026"})
+    denied = client.get("/api/admin/bookings?date=2026-12-12")
+    assert denied.status_code == 403
+    assert denied.get_json() == {"error": "Staff only"}
+
+    client.post("/api/auth/logout")
+    client.post(
+        "/api/auth/login", json={"email": "nandhini@aadukalam.in", "password": "Staff@2026"}
+    )
+    admin = client.get("/api/admin/bookings?date=2026-12-12")
+    assert admin.status_code == 200
+    assert admin.get_json()["count"] == 4
+    assert "customer_name" in admin.get_json()["bookings"][0]
+    staff_cancel = client.post("/api/bookings/3/cancel")
+    assert staff_cancel.status_code == 200
+    assert staff_cancel.get_json()["status"] == "cancelled"
+
+
+def test_booking_validation_uses_json_integer_fields(client):
+    client.post("/api/auth/login", json={"email": "arun@example.com", "password": "Arun@2026"})
+    response = client.post(
+        "/api/bookings",
+        json={"court_id": "1", "date": "12-12-2026", "start_hour": 5, "hours": 4},
+    )
+    assert response.status_code == 400
+    assert {"court_id", "date", "start_hour", "hours"}.issubset(
+        response.get_json()["details"]
+    )
+
+
+def test_booking_ignores_client_amount_calculates_price_and_detects_conflict(client):
+    client.post("/api/auth/login", json={"email": "arun@example.com", "password": "Arun@2026"})
+    payload = {"court_id": 1, "date": "2026-12-12", "start_hour": 16, "hours": 2, "amount": 1}
+    created = client.post("/api/bookings", json=payload)
+    assert created.status_code == 201
+    booking = created.get_json()
+    assert booking["id"] == 9
+    assert booking["amount"] == 3068
+    assert booking["status"] == "booked"
+
+    conflict = client.post(
+        "/api/bookings",
+        json={"court_id": 1, "date": "2026-12-12", "start_hour": 16, "hours": 3},
+    )
+    assert conflict.status_code == 409
+    assert conflict.get_json() == {"error": "Slot already booked"}
+
+
+def test_customer_bookings_include_all_statuses_and_cancel_errors(client):
+    client.post("/api/auth/login", json={"email": "arun@example.com", "password": "Arun@2026"})
+    mine = client.get("/api/bookings/mine")
+    assert mine.status_code == 200
+    assert mine.get_json()["count"] == 3
+    assert [row["id"] for row in mine.get_json()["bookings"]] == [1, 4, 8]
+
+    missing = client.post("/api/bookings/999/cancel")
+    assert missing.status_code == 404
+    assert missing.get_json() == {"error": "Booking not found"}
+    already_cancelled = client.post("/api/bookings/8/cancel")
+    assert already_cancelled.status_code == 409
+    assert already_cancelled.get_json() == {"error": "Booking already cancelled"}
+
+
+def test_admin_bookings_reject_invalid_date(client):
+    client.post(
+        "/api/auth/login", json={"email": "nandhini@aadukalam.in", "password": "Staff@2026"}
+    )
+    response = client.get("/api/admin/bookings?date=2026-02-30")
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Validation failed"
+    assert "date" in response.get_json()["details"]

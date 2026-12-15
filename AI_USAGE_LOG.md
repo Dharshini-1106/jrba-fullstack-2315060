@@ -1,9 +1,11 @@
 # AI Usage Log
 
-This log records AI assistance used in the assessment project. Continue adding
-entries as later tasks are completed; transfer the entries into the required
-Google Sheet when preparing the submission.
+This is a working record of AI assistance for the assessment. The prompt notes
+below are condensed records, not verbatim transcripts. Continue updating this
+log as later tasks are completed, then enter the exact prompts in the required
+Google Sheet.
 
-| Task | AI tool | Prompt used | AI contribution | How checked | Correct? |
+| Task | AI tool | Prompt record | AI contribution | How checked | Correct? |
 | --- | --- | --- | --- | --- | --- |
-| 1 | ChatGPT | Condensed record (not verbatim): asked for Phase 1 only, with the exact assessment schema, sample data, Q1–Q5, hashed seed passwords, public health/courts/detail/slots endpoints, JSON errors, verification, and the specified commit; explicitly instructed me to stop before Phase 2. | Drafted the schema, seed statements, SQL queries, Flask endpoints, and tests. | Ran pytest; ran Q1–Q5 against seeded SQLite data; tested the public endpoints and slot availability through Flask’s test client. | Yes, after corrections made during verification |
+| 1 | ChatGPT | Asked for Phase 1 only: implement the exact assessment schema, seed data, Q1–Q5, hashed seed passwords, health/courts/detail/slots APIs, JSON errors, verification and a commit; stop before Phase 2. | Drafted the schema, seed statements, SQL queries, Flask endpoints and tests. | Ran pytest, compared Q1–Q5 with expected rows, and checked API responses and slot availability. | Yes, after test-driven corrections |
+| 2 | ChatGPT | Asked to reread the PDF and implement Task 2 only: authentication, signed sessions, access decorators, booking/mine/cancel/admin APIs, validation, ownership, overlap detection, server-side pricing and tests; run the full suite, commit and push. | Added auth and booking routes, validation and role/ownership checks, server-side quote integration and auth/booking/integration tests. | Reread Task 2 and the pricing starter in the PDF; ran all pytest tests, including Phase 1 regression tests. | Yes, after reviewing booking response shape and rerunning the suite |

@@ -1,13 +1,17 @@
 """Aadukalam's public court API and SQLite database initialization."""
 
 import os
+import re
 import sqlite3
 from datetime import date
+from functools import wraps
 from pathlib import Path
 
-from flask import Flask, g, jsonify, request
+from flask import Flask, g, jsonify, request, session
 from werkzeug.exceptions import HTTPException
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
+
+import pricing
 
 BASE_DIR = Path(__file__).resolve().parent
 DATABASE_PATH = os.environ.get("DATABASE_PATH", str(BASE_DIR / "arena.db"))
@@ -22,6 +26,8 @@ SEED_PASSWORDS = {
 app = Flask(__name__)
 app.json.sort_keys = False
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "local-development-key")
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["DATABASE_PATH"] = DATABASE_PATH
 
 
@@ -156,6 +162,307 @@ def court_slots(court_id):
         for hour in range(6, 22)
     ]
     return jsonify(court_id=court_id, date=play_date, slots=slots)
+
+
+# AI-assisted authentication helpers; the signed Flask session stores only user_id.
+EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+def json_body_or_error():
+    if not request.is_json:
+        return None, (jsonify(error="Request body must be JSON"), 400)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return None, None
+    return body, None
+
+
+def public_user(row):
+    return {"id": row["id"], "name": row["name"], "email": row["email"], "role": row["role"]}
+
+
+def session_user():
+    user_id = session.get("user_id")
+    if type(user_id) is not int:
+        return None
+    return get_db().execute(
+        "SELECT id, name, email, role FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user = session_user()
+        if user is None:
+            session.clear()
+            return jsonify(error="Login required"), 401
+        g.current_user = user
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def staff_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user = session_user()
+        if user is None:
+            session.clear()
+            return jsonify(error="Login required"), 401
+        if user["role"] != "staff":
+            return jsonify(error="Staff only"), 403
+        g.current_user = user
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def validation_error(details):
+    return jsonify(error="Validation failed", details=details), 400
+
+
+def booking_dict(row):
+    return {
+        "id": row["id"],
+        "user_id": row["user_id"],
+        "court_id": row["court_id"],
+        "court_name": row["court_name"],
+        "play_date": row["play_date"],
+        "start_hour": row["start_hour"],
+        "hours": row["hours"],
+        "amount": row["amount"],
+        "status": row["status"],
+    }
+
+
+BOOKING_SELECT = (
+    "SELECT b.id, b.user_id, b.court_id, c.name AS court_name, b.play_date, "
+    "b.start_hour, b.hours, b.amount, b.status "
+    "FROM bookings AS b JOIN courts AS c ON c.id = b.court_id "
+)
+
+
+# AI-assisted registration and session routes follow the assessment response contract.
+@app.post("/api/auth/register")
+def register():
+    body, error = json_body_or_error()
+    if error:
+        return error
+    body = body or {}
+    details = {}
+
+    name = body.get("name")
+    if not isinstance(name, str) or not 2 <= len(name.strip()) <= 60:
+        details["name"] = "Name must be 2 to 60 characters"
+
+    email = body.get("email")
+    if not isinstance(email, str) or not EMAIL_PATTERN.fullmatch(email.strip()):
+        details["email"] = "Enter a valid email address"
+    else:
+        email = email.strip().lower()
+
+    password = body.get("password")
+    if (
+        not isinstance(password, str)
+        or len(password) < 8
+        or not re.search(r"[A-Za-z]", password)
+        or not re.search(r"\d", password)
+    ):
+        details["password"] = "Password must be 8 or more characters with a letter and a digit"
+
+    if details:
+        return validation_error(details)
+
+    connection = get_db()
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        existing = connection.execute(
+            "SELECT id FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        if existing:
+            connection.rollback()
+            return jsonify(error="Email already registered"), 409
+
+        cursor = connection.execute(
+            "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'customer')",
+            (name.strip(), email, generate_password_hash(password)),
+        )
+        connection.commit()
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        return jsonify(error="Email already registered"), 409
+    row = connection.execute(
+        "SELECT id, name, email, role FROM users WHERE id = ?", (cursor.lastrowid,)
+    ).fetchone()
+    session.clear()
+    session["user_id"] = row["id"]
+    return jsonify(user=public_user(row)), 201
+
+
+@app.post("/api/auth/login")
+def login():
+    body, error = json_body_or_error()
+    if error:
+        return error
+    body = body or {}
+    details = {}
+    email = body.get("email")
+    password = body.get("password")
+    if not isinstance(email, str) or not EMAIL_PATTERN.fullmatch(email.strip()):
+        details["email"] = "Enter a valid email address"
+    if not isinstance(password, str) or not password:
+        details["password"] = "Password is required"
+    if details:
+        return validation_error(details)
+
+    row = get_db().execute(
+        "SELECT id, name, email, password_hash, role FROM users WHERE email = ?",
+        (email.strip().lower(),),
+    ).fetchone()
+    if row is None or not check_password_hash(row["password_hash"], password):
+        return jsonify(error="Invalid email or password"), 401
+
+    session.clear()
+    session["user_id"] = row["id"]
+    return jsonify(user=public_user(row))
+
+
+@app.post("/api/auth/logout")
+def logout():
+    session.clear()
+    return jsonify(status="logged out")
+
+
+@app.get("/api/auth/me")
+@login_required
+def auth_me():
+    return jsonify(user=public_user(g.current_user))
+
+
+# AI-assisted booking routes validate server inputs, enforce ownership, and calculate prices on the server.
+@app.post("/api/bookings")
+@login_required
+def create_booking():
+    body, error = json_body_or_error()
+    if error:
+        return error
+    body = body or {}
+    details = {}
+
+    court_id = body.get("court_id")
+    if type(court_id) is not int or court_id < 1:
+        details["court_id"] = "Court ID must be a positive JSON integer"
+
+    play_date = body.get("date")
+    if not valid_iso_date(play_date):
+        details["date"] = "Enter a real date in YYYY-MM-DD format"
+
+    start_hour = body.get("start_hour")
+    if type(start_hour) is not int or not 6 <= start_hour <= 21:
+        details["start_hour"] = "Start hour must be a JSON integer from 6 to 21"
+
+    hours = body.get("hours")
+    if type(hours) is not int or not 1 <= hours <= 3:
+        details["hours"] = "Hours must be a JSON integer from 1 to 3"
+
+    slot_error = None
+    if type(start_hour) is int and type(hours) is int:
+        slot_error = pricing.check_slot(start_hour, hours)
+        if slot_error:
+            details["slot"] = slot_error
+    if details:
+        return validation_error(details)
+
+    connection = get_db()
+    court = connection.execute(
+        "SELECT id, name, price_per_hour FROM courts WHERE id = ? AND is_active = 1",
+        (court_id,),
+    ).fetchone()
+    if court is None:
+        return jsonify(error="Court not found"), 404
+
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        conflict = connection.execute(
+            "SELECT id FROM bookings WHERE court_id = ? AND play_date = ? "
+            "AND status = 'booked' AND start_hour < ? AND start_hour + hours > ? LIMIT 1",
+            (court_id, play_date, start_hour + hours, start_hour),
+        ).fetchone()
+        if conflict:
+            connection.rollback()
+            return jsonify(error="Slot already booked"), 409
+
+        amount = pricing.quote(court["price_per_hour"], play_date, start_hour, hours)["total"]
+        cursor = connection.execute(
+            "INSERT INTO bookings (user_id, court_id, play_date, start_hour, hours, amount) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (g.current_user["id"], court_id, play_date, start_hour, hours, amount),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+    row = connection.execute(
+        BOOKING_SELECT + "WHERE b.id = ?", (cursor.lastrowid,)
+    ).fetchone()
+    return jsonify(booking_dict(row)), 201
+
+
+@app.get("/api/bookings/mine")
+@login_required
+def my_bookings():
+    rows = get_db().execute(
+        BOOKING_SELECT + "WHERE b.user_id = ? ORDER BY b.play_date, b.start_hour, b.id",
+        (g.current_user["id"],),
+    ).fetchall()
+    bookings = [booking_dict(row) for row in rows]
+    return jsonify(count=len(bookings), bookings=bookings)
+
+
+@app.post("/api/bookings/<int:booking_id>/cancel")
+@login_required
+def cancel_booking(booking_id):
+    connection = get_db()
+    connection.execute("BEGIN IMMEDIATE")
+    row = connection.execute(
+        BOOKING_SELECT + "WHERE b.id = ?", (booking_id,)
+    ).fetchone()
+    if row is None:
+        connection.rollback()
+        return jsonify(error="Booking not found"), 404
+    if row["user_id"] != g.current_user["id"] and g.current_user["role"] != "staff":
+        connection.rollback()
+        return jsonify(error="Not your booking"), 403
+    if row["status"] == "cancelled":
+        connection.rollback()
+        return jsonify(error="Booking already cancelled"), 409
+
+    connection.execute("UPDATE bookings SET status = 'cancelled' WHERE id = ?", (booking_id,))
+    connection.commit()
+    updated = connection.execute(
+        BOOKING_SELECT + "WHERE b.id = ?", (booking_id,)
+    ).fetchone()
+    return jsonify(booking_dict(updated))
+
+
+@app.get("/api/admin/bookings")
+@staff_required
+def admin_bookings():
+    play_date = request.args.get("date")
+    if not valid_iso_date(play_date):
+        return validation_error({"date": "A valid date in YYYY-MM-DD format is required"})
+    rows = get_db().execute(
+        "SELECT b.id, b.user_id, b.court_id, c.name AS court_name, u.name AS customer_name, "
+        "b.play_date, b.start_hour, b.hours, b.amount, b.status "
+        "FROM bookings AS b JOIN courts AS c ON c.id = b.court_id "
+        "JOIN users AS u ON u.id = b.user_id WHERE b.play_date = ? "
+        "ORDER BY b.court_id, b.start_hour, b.id",
+        (play_date,),
+    ).fetchall()
+    bookings = [dict(row) for row in rows]
+    return jsonify(count=len(bookings), bookings=bookings)
 
 
 if not Path(app.config["DATABASE_PATH"]).exists():
