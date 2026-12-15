@@ -448,3 +448,11 @@ def test_peak_pricing_starts_at_1800_on_weekdays():
 def test_nine_pm_one_hour_slot_is_allowed():
     assert pricing.check_slot(21, 1) is None
     assert pricing.quote(400, "2026-12-15", 21, 1)["total"] == 590
+
+
+def test_gst_rounds_half_up_for_cricket_net_monday_evening():
+    quote = pricing.quote(300, "2026-12-14", 19, 1)
+    assert quote["lines"] == [{"hour": 19, "rate": 375}]
+    assert quote["subtotal"] == 375
+    assert quote["gst"] == 68
+    assert quote["total"] == 443
