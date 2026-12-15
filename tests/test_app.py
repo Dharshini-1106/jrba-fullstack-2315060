@@ -456,3 +456,34 @@ def test_gst_rounds_half_up_for_cricket_net_monday_evening():
     assert quote["subtotal"] == 375
     assert quote["gst"] == 68
     assert quote["total"] == 443
+
+
+@pytest.mark.parametrize(
+    ("query", "rates", "subtotal", "gst", "total"),
+    [
+        (
+            "court_id=1&date=2026-12-12&start_hour=18&hours=2",
+            [1600, 1600], 3200, 576, 3776,
+        ),
+        (
+            "court_id=5&date=2026-12-14&start_hour=19&hours=1",
+            [375], 375, 68, 443,
+        ),
+        (
+            "court_id=4&date=2026-12-14&start_hour=17&hours=2",
+            [400, 500], 900, 162, 1062,
+        ),
+        (
+            "court_id=4&date=2026-12-15&start_hour=21&hours=1",
+            [500], 500, 90, 590,
+        ),
+    ],
+)
+def test_quote_api_matches_all_assessment_examples(client, query, rates, subtotal, gst, total):
+    response = client.get(f"/api/quote?{query}")
+    assert response.status_code == 200
+    quote = response.get_json()
+    assert [line["rate"] for line in quote["lines"]] == rates
+    assert quote["subtotal"] == subtotal
+    assert quote["gst"] == gst
+    assert quote["total"] == total
