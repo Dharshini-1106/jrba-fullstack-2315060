@@ -443,3 +443,8 @@ def test_peak_pricing_starts_at_1800_on_weekdays():
     assert pricing.is_peak(17) is False
     assert pricing.is_peak(18) is True
     assert pricing.hourly_rate(400, "2026-12-14", 18) == 500
+
+
+def test_nine_pm_one_hour_slot_is_allowed():
+    assert pricing.check_slot(21, 1) is None
+    assert pricing.quote(400, "2026-12-15", 21, 1)["total"] == 590
