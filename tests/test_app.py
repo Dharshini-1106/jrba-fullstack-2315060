@@ -6,6 +6,7 @@ import sys
 import pytest
 
 import app as arena
+import pricing
 
 
 # AI-assisted API regression tests; expected rows are taken from the assessment brief.
@@ -436,3 +437,9 @@ def test_quote_api_returns_404_for_missing_or_inactive_court(client):
         )
         assert response.status_code == 404
         assert response.get_json() == {"error": "Court not found"}
+
+
+def test_peak_pricing_starts_at_1800_on_weekdays():
+    assert pricing.is_peak(17) is False
+    assert pricing.is_peak(18) is True
+    assert pricing.hourly_rate(400, "2026-12-14", 18) == 500
